@@ -1,0 +1,45 @@
+
+---
+# Run playbook- ansible-playbook -i inventories/dev/hosts.ini playbooks/02-linux-update.yml
+- name: Detect OS and Update Linux Packages
+  hosts: all
+  become: true
+  gather_facts: true
+
+  tasks:
+
+    - name: Display OS details
+      ansible.builtin.debug:
+        msg:
+          - "Hostname: {{ ansible_hostname }}"
+          - "OS: {{ ansible_distribution }}"
+          - "Version: {{ ansible_distribution_version }}"
+          - "Major Version: {{ ansible_distribution_major_version }}"
+          - "OS Family: {{ ansible_os_family }}"
+          - "Package Manager: {{ ansible_pkg_mgr }}"
+
+    - name: Update Ubuntu and Debian packages
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+        upgrade: dist
+      when: ansible_os_family == "Debian"
+
+    - name: Update RHEL and RHEL-based packages
+      ansible.builtin.dnf:
+        name: "*"
+        state: latest
+        update_only: true
+        update_cache: true
+      when: ansible_os_family == "RedHat"
+
+    - name: Fail for unsupported OS
+      ansible.builtin.fail:
+        msg: "Unsupported OS: {{ ansible_distribution }} {{ ansible_distribution_version }}"
+      when:
+        - ansible_os_family != "Debian"
+        - ansible_os_family != "RedHat"
+
+    - name: Display update completion
+      ansible.builtin.debug:
+        msg: "Package update completed on {{ inventory_hostname }}"
