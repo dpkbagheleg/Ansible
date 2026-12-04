@@ -11,7 +11,7 @@
     - name: Display OS information
       ansible.builtin.debug:
         msg:
-          - "Hostname: {{ ansible_hostname }}"
-          - "OS: {{ ansible_distribution }}"
-          - "Version: {{ ansible_distribution_version }}"
-          - "IP Address: {{ ansible_default_ipv4.address }}"
+          - "Hostname: {{ ansible_facts['hostname'] }}"
+          - "OS: {{ ansible_facts['distribution'] }}"
+          - "Version: {{ ansible_facts['distribution_version'] }}"
+          - "IP Address: {{ ansible_facts['default_ipv4']['address'] }}"
