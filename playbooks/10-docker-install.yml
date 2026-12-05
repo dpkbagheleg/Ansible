@@ -11,13 +11,32 @@
         name: docker.io
         state: present
         update_cache: true
-      when: ansible_os_family == "Debian"
+      when: ansible_facts["os_family"] == "Debian"
+
+    - name: Install DNF plugins on RedHat family
+      ansible.builtin.dnf:
+        name: dnf-plugins-core
+        state: present
+      when: ansible_facts["os_family"] == "RedHat"
+
+    - name: Add Docker official repository on RedHat family
+      ansible.builtin.get_url:
+        url: https://download.docker.com/linux/centos/docker-ce.repo
+        dest: /etc/yum.repos.d/docker-ce.repo
+        mode: "0644"
+      when: ansible_facts["os_family"] == "RedHat"
 
     - name: Install Docker on RedHat family
       ansible.builtin.dnf:
-        name: docker
+        name:
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-buildx-plugin
+          - docker-compose-plugin
         state: present
-      when: ansible_os_family == "RedHat"
+        update_cache: true
+      when: ansible_facts["os_family"] == "RedHat"
 
     - name: Start and enable Docker
       ansible.builtin.service:
