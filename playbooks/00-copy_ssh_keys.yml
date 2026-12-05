@@ -1,18 +1,24 @@
 ---
-- name: Copy SSH public key to multiple servers
+- name: Configure SSH key authorization on Linux nodes
   hosts: all_servers
-  become: true  # Use become to run tasks with elevated privileges (sudo)
+  gather_facts: false
+  become: false
 
   vars:
-    ssh_public_key: "{{ lookup('file', '/home/natraj/ansible/ansible-master-key.pub') }}"
-    ssh_username: "natraj"
-    ssh_password: "123"
+    ansible_user: root
+    ansible_ssh_private_key_file: /home/natraj/ansible/ansible-master-key
+
+    ssh_public_key: "{{ lookup('ansible.builtin.file', '/home/natraj/ansible/ansible-master-key.pub') }}"
+
+    ssh_users:
+      - natraj
+      - root
 
   tasks:
-    - name: Ensure authorized key is present
-      ansible.builtin.expect:
-        command: "ssh-copy-id -i {{ ssh_public_key }} {{ ssh_username }}@{{ inventory_hostname }}"
-        responses:
-          (?i)password: "{{ ssh_password }}"
-      delegate_to: localhost
-
+    - name: Install SSH public key for users
+      ansible.posix.authorized_key:
+        user: "{{ item }}"
+        key: "{{ ssh_public_key }}"
+        state: present
+        exclusive: false
+      loop: "{{ ssh_users }}"
