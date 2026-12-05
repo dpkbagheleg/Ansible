@@ -1,4 +1,3 @@
-
 ---
 - name: Install Docker on Linux Nodes
   hosts: all_servers

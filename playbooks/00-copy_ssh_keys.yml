@@ -1,0 +1,18 @@
+---
+- name: Copy SSH public key to multiple servers
+  hosts: all_servers
+  become: true  # Use become to run tasks with elevated privileges (sudo)
+
+  vars:
+    ssh_public_key: "{{ lookup('file', '/home/natraj/ansible/ansible-master-key.pub') }}"
+    ssh_username: "natraj"
+    ssh_password: "123"
+
+  tasks:
+    - name: Ensure authorized key is present
+      ansible.builtin.expect:
+        command: "ssh-copy-id -i {{ ssh_public_key }} {{ ssh_username }}@{{ inventory_hostname }}"
+        responses:
+          (?i)password: "{{ ssh_password }}"
+      delegate_to: localhost
+
