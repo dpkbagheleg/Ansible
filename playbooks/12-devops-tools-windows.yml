@@ -1,0 +1,72 @@
+---
+- name: Install DevOps Tools on Windows
+  hosts: windows
+  gather_facts: true
+
+  vars:
+    devops_packages:
+      - azure-cli
+      - terraform
+      - git
+      - vscode
+      - docker-desktop
+      - kubernetes-cli
+      - kubernetes-helm
+
+  tasks:
+
+    # --------------------------------------------------
+    # Chocolatey
+    # --------------------------------------------------
+
+    - name: Install Chocolatey
+      chocolatey.chocolatey.win_chocolatey:
+        name: chocolatey
+        state: present
+
+    # --------------------------------------------------
+    # Docker Desktop Prerequisites
+    # --------------------------------------------------
+
+    - name: Enable Windows Subsystem for Linux
+      ansible.windows.win_optional_feature:
+        name: Microsoft-Windows-Subsystem-Linux
+        state: present
+      register: wsl_result
+
+    - name: Enable Virtual Machine Platform
+      ansible.windows.win_optional_feature:
+        name: VirtualMachinePlatform
+        state: present
+      register: vm_result
+
+    - name: Reboot Windows if Required
+      ansible.windows.win_reboot:
+        reboot_timeout: 900
+      when: >
+        wsl_result.reboot_required or
+        vm_result.reboot_required
+
+    # --------------------------------------------------
+    # Install DevOps Tools
+    # --------------------------------------------------
+
+    - name: Install All DevOps Tools
+      chocolatey.chocolatey.win_chocolatey:
+        name: "{{ item }}"
+        state: present
+        timeout: 3600
+      loop: "{{ devops_packages }}"
+
+    # --------------------------------------------------
+    # Verify Installation
+    # --------------------------------------------------
+
+    - name: Check Installed Packages
+      ansible.windows.win_command: choco list
+      register: installed_packages
+      changed_when: false
+
+    - name: Display Installed Packages
+      ansible.builtin.debug:
+        var: installed_packages.stdout_lines

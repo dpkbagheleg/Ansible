@@ -12,6 +12,7 @@ Verify
 
 # ansible all -i inventories/dev/hosts.ini -m command -a "git --version"
 # ansible all -i inventories/dev/hosts.ini -m command -a "docker --version"
+# ansible all -i inventories/dev/hosts.ini -m command -a "shutdown now"
 
 
 ```

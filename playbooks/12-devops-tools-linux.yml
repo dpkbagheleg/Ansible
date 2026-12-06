@@ -1,0 +1,221 @@
+---
+- name: Install DevOps Tools on Linux
+  hosts: linux
+  become: true
+  gather_facts: true
+
+  vars:
+    terraform_version: "1.13.5"
+    kubectl_version: "v1.34.2"
+    helm_version: "v3.19.0"
+
+    tool_arch: "{{ 'arm64' if ansible_facts['architecture'] == 'aarch64' else 'amd64' }}"
+
+  tasks:
+
+    # --------------------------------------------------
+    # OS Information
+    # --------------------------------------------------
+
+    - name: Display Operating System
+      ansible.builtin.debug:
+        msg: "{{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}"
+
+    - name: Check Supported Operating System
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['distribution'] in ['Ubuntu', 'CentOS']
+          - ansible_facts['architecture'] in ['x86_64', 'aarch64']
+
+    # --------------------------------------------------
+    # Ubuntu Packages
+    # --------------------------------------------------
+
+    - name: Install Ubuntu Packages
+      ansible.builtin.apt:
+        name:
+          - git
+          - curl
+          - wget
+          - unzip
+          - tar
+          - ca-certificates
+          - python3-pip
+          - python3-venv
+        state: present
+        update_cache: true
+      when: ansible_facts['distribution'] == "Ubuntu"
+
+    # --------------------------------------------------
+    # CentOS Packages
+    # --------------------------------------------------
+
+    - name: Install CentOS Packages
+      ansible.builtin.dnf:
+        name:
+          - git
+          - curl
+          - wget
+          - unzip
+          - tar
+          - python3
+          - python3-pip
+          - ca-certificates
+        state: present
+      when: ansible_facts['distribution'] == "CentOS"
+
+    # --------------------------------------------------
+    # Azure CLI
+    # --------------------------------------------------
+
+    - name: Install Azure CLI in Virtual Environment
+      ansible.builtin.pip:
+        name: azure-cli
+        virtualenv: /opt/azure-cli
+        virtualenv_command: python3 -m venv
+        state: present
+
+    - name: Create Azure CLI Symbolic Link
+      ansible.builtin.file:
+        src: /opt/azure-cli/bin/az
+        dest: /usr/local/bin/az
+        state: link
+
+    # --------------------------------------------------
+    # Terraform
+    # --------------------------------------------------
+
+    - name: Download Terraform
+      ansible.builtin.get_url:
+        url: "https://releases.hashicorp.com/terraform/{{ terraform_version }}/terraform_{{ terraform_version }}_linux_{{ tool_arch }}.zip"
+        dest: "/tmp/terraform-{{ terraform_version }}.zip"
+        checksum: "sha256:https://releases.hashicorp.com/terraform/{{ terraform_version }}/terraform_{{ terraform_version }}_SHA256SUMS"
+        mode: "0644"
+
+    - name: Install Terraform
+      ansible.builtin.unarchive:
+        src: "/tmp/terraform-{{ terraform_version }}.zip"
+        dest: /usr/local/bin/
+        remote_src: true
+
+    # --------------------------------------------------
+    # VS Code - Ubuntu
+    # --------------------------------------------------
+
+    - name: Create APT Keyring Directory
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+      when: ansible_facts['distribution'] == "Ubuntu"
+
+    - name: Download Microsoft GPG Key
+      ansible.builtin.get_url:
+        url: https://packages.microsoft.com/keys/microsoft.asc
+        dest: /etc/apt/keyrings/microsoft.asc
+        mode: "0644"
+      when: ansible_facts['distribution'] == "Ubuntu"
+
+    - name: Add VS Code APT Repository
+      ansible.builtin.apt_repository:
+        repo: "deb [signed-by=/etc/apt/keyrings/microsoft.asc] https://packages.microsoft.com/repos/code stable main"
+        filename: vscode
+        state: present
+      when: ansible_facts['distribution'] == "Ubuntu"
+
+    - name: Install VS Code on Ubuntu
+      ansible.builtin.apt:
+        name: code
+        state: present
+        update_cache: true
+      when: ansible_facts['distribution'] == "Ubuntu"
+
+    # --------------------------------------------------
+    # VS Code - CentOS
+    # --------------------------------------------------
+
+    - name: Import Microsoft RPM Key
+      ansible.builtin.rpm_key:
+        key: https://packages.microsoft.com/keys/microsoft.asc
+        state: present
+      when: ansible_facts['distribution'] == "CentOS"
+
+    - name: Add VS Code RPM Repository
+      ansible.builtin.yum_repository:
+        name: vscode
+        description: Visual Studio Code
+        baseurl: https://packages.microsoft.com/yumrepos/vscode
+        gpgcheck: true
+        gpgkey: https://packages.microsoft.com/keys/microsoft.asc
+        enabled: true
+      when: ansible_facts['distribution'] == "CentOS"
+
+    - name: Install VS Code on CentOS
+      ansible.builtin.dnf:
+        name: code
+        state: present
+      when: ansible_facts['distribution'] == "CentOS"
+
+    # --------------------------------------------------
+    # kubectl
+    # --------------------------------------------------
+
+    - name: Install kubectl
+      ansible.builtin.get_url:
+        url: "https://dl.k8s.io/release/{{ kubectl_version }}/bin/linux/{{ tool_arch }}/kubectl"
+        dest: /usr/local/bin/kubectl
+        checksum: "sha256:https://dl.k8s.io/release/{{ kubectl_version }}/bin/linux/{{ tool_arch }}/kubectl.sha256"
+        mode: "0755"
+
+    # --------------------------------------------------
+    # Helm
+    # --------------------------------------------------
+
+    - name: Download Helm
+      ansible.builtin.get_url:
+        url: "https://get.helm.sh/helm-{{ helm_version }}-linux-{{ tool_arch }}.tar.gz"
+        dest: "/tmp/helm-{{ helm_version }}.tar.gz"
+        checksum: "sha256:https://get.helm.sh/helm-{{ helm_version }}-linux-{{ tool_arch }}.tar.gz.sha256sum"
+        mode: "0644"
+
+    - name: Extract Helm
+      ansible.builtin.unarchive:
+        src: "/tmp/helm-{{ helm_version }}.tar.gz"
+        dest: /tmp/
+        remote_src: true
+
+    - name: Install Helm Binary
+      ansible.builtin.copy:
+        src: "/tmp/linux-{{ tool_arch }}/helm"
+        dest: /usr/local/bin/helm
+        remote_src: true
+        mode: "0755"
+
+    # --------------------------------------------------
+    # Verify Installation
+    # --------------------------------------------------
+
+    - name: Check Installed Tool Versions
+      ansible.builtin.command: "{{ item }}"
+      register: versions
+      changed_when: false
+      loop:
+        - /usr/local/bin/az --version
+        - /usr/local/bin/terraform version
+        - git --version
+        - /usr/local/bin/kubectl version --client
+        - /usr/local/bin/helm version
+
+    - name: Display Installed Versions
+      ansible.builtin.debug:
+        msg: "{{ item.stdout_lines }}"
+      loop: "{{ versions.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+# --------------------------------------------------
+# Docker Engine - Reuse Existing Playbook
+# --------------------------------------------------
+
+- name: Install Docker Engine
+  ansible.builtin.import_playbook: 10-docker-install.yml
